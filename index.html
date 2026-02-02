@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Review & Schedule</title>
+    <style>
+        :root {
+            /* 基本変数（schedule_ver8由来） */
+            --primary: #5d6d7e;
+            --accent: #a9cce3;
+            --bg-body: #fdfdfd;
+            --bg-card: #ffffff;
+            --text-main: #4a4a4a;
+            --text-sub: #888888;
+            --border: #e0e0e0;
+            --radius: 12px;
+            --danger: #e74c3c;
+
+            /* スケジュール用変数（oneday_ver7由来） */
+            --s-primary: #818cf8; 
+            --s-actual: #34d399;  
+            --text-light: #94a3b8;
+            --hour-height: 64px;
+        }
+
+        /* ダークモード用クラス */
+        body.dark-mode {
+            --primary: #abb2bf;
+            --accent: #528bff;
+            --bg-body: #1e2127;
+            --bg-card: #282c34;
+            --text-main: #abb2bf;
+            --text-sub: #828997;
+            --border: #3e4451;
+        }
+
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", sans-serif;
+            line-height: 1.6; 
+            color: var(--text-main); 
+            max-width: 1000px; 
+            margin: 0 auto; 
+            padding: 20px; 
+            background-color: var(--bg-body);
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        /* モード切替・出力ボタン */
+        .mode-toggle { position: fixed; top: 20px; right: 20px; z-index: 1000; }
+        .btn-mode {
+            background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main);
+            width: 44px; height: 44px; border-radius: 50%; cursor: pointer;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1); display: flex; align-items: center; justify-content: center; font-size: 1.2rem;
+        }
+
+        h1 { text-align: center; font-weight: 300; letter-spacing: 1px; color: var(--primary); margin: 20px 0 40px; }
+        h2 { font-size: 1rem; color: var(--accent); border-left: 3px solid var(--accent); padding-left: 12px; margin-bottom: 20px; text-transform: uppercase; }
+
+        .section { 
+            background: var(--bg-card); padding: 25px; border-radius: var(--radius); 
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05); margin-bottom: 25px; 
+        }
+
+        /* フォーム要素共通 */
+        input[type="text"], input[type="number"], input[type="date"], textarea, select { 
+            background: transparent; color: var(--text-main); border: 1px solid var(--border);
+            border-radius: 8px; padding: 12px; font-size: 16px; width: 100%; box-sizing: border-box; outline: none;
+        }
+
+        .btn { padding: 12px 24px; border-radius: 30px; cursor: pointer; font-size: 0.9rem; border: none; transition: 0.2s; display: inline-block; }
+        .btn-print { background: var(--primary); color: #fff; width: 100%; max-width: 250px; }
+        .btn-action { background: transparent; border: 1px solid var(--accent); color: var(--accent); margin-top: 10px; }
+        .btn-remove { background: transparent; color: var(--text-sub); border: none; cursor: pointer; font-size: 1.2rem; padding: 0 5px; }
+        .btn-remove:hover { color: var(--danger); }
+
+        /* スケジュールセクション用スタイル */
+        .schedule-controls { display: flex; gap: 10px; align-items: center; margin-bottom: 20px; flex-wrap: wrap; }
+        .main-layout { display: flex; gap: 15px; margin-top: 20px; }
+        .time-col { width: 40px; flex-shrink: 0; margin-top: 95px; position: relative; }
+        .time-cell { height: var(--hour-height); font-size: 10px; color: var(--text-light); position: absolute; width: 100%; text-align: right; padding-right: 5px; }
+        
+        .schedule-column { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+        .column-header { text-align: center; font-weight: 700; padding: 8px; font-size: 0.85rem; border-bottom: 2px solid var(--border); color: var(--text-sub); }
+        
+        .day-view { 
+            background: var(--bg-card); border-radius: 8px; position: relative; 
+            border: 1px solid var(--border); overflow: hidden; min-height: 400px;
+        }
+        .slot-line { position: absolute; left: 0; right: 0; height: 1px; background: rgba(0,0,0,0.03); }
+        body.dark-mode .slot-line { background: rgba(255,255,255,0.05); }
+
+        .event {
+            position: absolute; left: 4px; right: 4px; color: white; border-radius: 8px;
+            padding: 6px; font-size: 11px; cursor: grab; z-index: 10; overflow: hidden;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+        }
+        .event b { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .edit-btn { position: absolute; top: 2px; right: 2px; background: rgba(255,255,255,0.3); border: none; border-radius: 4px; color: white; cursor: pointer; padding: 0 4px; }
+        .resize-handle { position: absolute; left: 0; right: 0; height: 8px; z-index: 11; }
+        .resize-top { top: 0; cursor: ns-resize; } 
+        .resize-bottom { bottom: 0; cursor: ns-resize; }
+
+        .btn-s-plan { background: var(--s-primary); color: white; width: 100%; }
+        .btn-s-actual { background: var(--s-actual); color: white; width: 100%; }
+
+        /* ToDo & Table */
+        .checklist { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+        .checklist li { display: flex; align-items: center; font-size: 0.9rem; }
+        input[type="checkbox"] { width: 18px; height: 18px; margin-right: 10px; accent-color: var(--accent); cursor: pointer; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th { text-align: left; font-size: 0.75rem; color: var(--text-sub); padding: 10px; border-bottom: 1px solid var(--border); }
+        td { padding: 10px 5px; }
+
+        .review-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .review-item label { font-size: 0.8rem; font-weight: bold; margin-bottom: 5px; display: block; color: var(--text-sub); }
+
+        /* モーダル */
+        .modal {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.5); 
+            display: none; align-items: center; justify-content: center; z-index: 2000;
+        }
+        .modal .panel { background: var(--bg-card); padding: 25px; border-radius: 20px; width: 90%; max-width: 400px; }
+        .modal label { font-size: 11px; font-weight: bold; color: var(--text-sub); text-transform: uppercase; margin-top: 10px; display: block; }
+
+        @media (max-width: 600px) {
+            .main-layout { flex-direction: column; }
+            .time-col { display: none; }
+            .review-grid { grid-template-columns: 1fr; }
+            thead { display: none; }
+            tr { display: block; border-bottom: 2px solid var(--border); padding: 15px 0; position: relative; }
+            td { display: block; width: 100% !important; padding: 5px 0; }
+            td:before { content: attr(data-label); font-size: 0.7rem; color: var(--text-sub); display: block; }
+        }
+
+        @media print {
+            .no-print, .mode-toggle, .btn-remove, .edit-btn, .resize-handle { display: none !important; }
+            body { padding: 0; background: white; }
+            .section { box-shadow: none; border: 1px solid #eee; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="mode-toggle no-print">
+    <button class="btn-mode" onclick="toggleDarkMode()" id="modeBtn">🌙</button>
+</div>
+
+<div class="no-print" style="text-align: center; margin-bottom: 20px; display: flex; justify-content: center; gap: 10px;">
+    <button class="btn btn-print" onclick="window.print()">PDFで保存・印刷</button>
+    
+    <button class="btn btn-action" onclick="downloadHTML()" style="background: var(--accent); color: white; border: none; max-width: 250px; width: 100%;">
+        HTML形式でバックアップ
+    </button>
+</div>
+
+<h1>Daily Review</h1>
+
+<div class="section">
+    <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-sub);">TARGET DATE</label>
+    <input type="date" id="targetDate" style="border:none; border-bottom: 1px solid var(--border); border-radius: 0; padding: 5px 0;">
+</div>
+
+<div class="section">
+    <h2>01 作成段階</h2>
+    <ul class="checklist">
+        <li><input type="checkbox"> タスクの細分化</li>
+        <li><input type="checkbox"> タスクを単純化</li>
+        <li><input type="checkbox"> 付随タスクの考慮</li>
+        <li><input type="checkbox"> 稼働率 80-90%</li>
+        <li><input type="checkbox"> 集中環境の設計</li>
+        <li><input type="checkbox"> 予備時間の確保</li>
+    </ul>
+</div>
+
+<div class="section">
+    <h2>02 実行段階</h2>
+    
+    <div class="schedule-controls no-print">
+        <button id="undoBtn" class="btn btn-action" style="padding: 5px 15px;" disabled>戻す</button>
+        <button id="clearAll" class="btn btn-action" style="padding: 5px 15px; border-color: var(--danger); color: var(--danger);">全消去</button>
+        <div style="margin-left: auto; font-size: 12px; color: var(--text-sub);">
+            範囲: <select id="vsH" style="width: 50px; padding: 2px;"></select>:<select id="vsM" style="width: 50px; padding: 2px;"></select>
+            〜 <select id="veH" style="width: 50px; padding: 2px;"></select>:<select id="veM" style="width: 50px; padding: 2px;"></select>
+        </div>
+    </div>
+
+    <div class="main-layout">
+        <div class="time-col" id="timeAxis"></div>
+        <div class="schedule-column">
+            <div class="column-header">予定 / Plan</div>
+            <button class="btn btn-s-plan no-print" onclick="openNewModal('plan')">＋ 予定を追加</button>
+            <div class="day-view" id="grid-plan"></div>
+        </div>
+        <div class="schedule-column">
+            <div class="column-header">実際 / Actual</div>
+            <button class="btn btn-s-actual no-print" onclick="openNewModal('actual')">＋ 記録を追加</button>
+            <div class="day-view" id="grid-actual"></div>
+        </div>
+    </div>
+
+    <hr style="border: 0; border-top: 1px solid var(--border); margin: 30px 0;">
+
+    <div id="todoList" style="margin-bottom: 20px;">
+        <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-sub); display: block; margin-bottom: 10px;">TODOS</label>
+        <div class="todo-item" style="display: flex; gap:10px; margin-bottom: 10px; align-items: center;">
+            <input type="checkbox">
+            <input type="text" placeholder="今日のToDo...">
+            <button class="btn-remove no-print" onclick="removeElement(this)">×</button>
+        </div>
+    </div>
+    <button class="btn btn-action no-print" onclick="addTodo()">+ Add Task</button>
+
+    <hr style="border: 0; border-top: 1px solid var(--border); margin: 30px 0;">
+
+    <table id="taskTable">
+        <thead>
+            <tr>
+                <th>TASK</th>
+                <th style="width: 80px;">PLAN</th>
+                <th style="width: 80px;">ACT</th>
+                <th style="width: 70px;">DIFF</th>
+                <th>MEMO</th>
+                <th style="width: 30px;" class="no-print"></th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td data-label="TASK"><input type="text" placeholder="タスク名"></td>
+                <td data-label="PLAN(min)"><input type="number" class="plan-min" oninput="calcDivergence(this)"></td>
+                <td data-label="ACT(min)"><input type="number" class="act-min" oninput="calcDivergence(this)"></td>
+                <td data-label="DIFF" class="divergence-val" style="text-align: center;">0.00</td>
+                <td data-label="MEMO"><input type="text"></td>
+                <td class="no-print mobile-remove-cell" style="text-align: center;">
+                    <button class="btn-remove" onclick="removeRow(this)">×</button>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+    <button class="btn btn-action no-print" onclick="addRow()">+ Add Row</button>
+</div>
+
+<div class="section">
+    <h2>03 振り返り段階</h2>
+    <div class="review-grid">
+        <div class="review-item"><label>乖離の原因</label><textarea></textarea></div>
+        <div class="review-item"><label>突発タスク</label><textarea></textarea></div>
+        <div class="review-item"><label>効率のムラ</label><textarea></textarea></div>
+        <div class="review-item"><label>次回の改善案</label><textarea></textarea></div>
+    </div>
+</div>
+
+<div class="modal" id="modal">
+    <form class="panel" id="eventForm">
+        <h3 id="modalTitle" style="margin-top:0;">編集</h3>
+        <input type="hidden" name="type" />
+        
+        <label>タイトル</label>
+        <input name="title" type="text" placeholder="何をする？" required />
+        
+        <label>場所</label>
+        <input name="place" type="text" placeholder="場所（任意）" />
+        
+        <label>ラベルカラー</label>
+        <select name="color" id="colorOpt"></select>
+        
+        <div style="display:flex; gap:10px;">
+            <div style="flex:1">
+                <label>開始</label>
+                <div style="display:flex; gap:4px;"><select name="sh"></select>:<select name="sm"></select></div>
+            </div>
+            <div style="flex:1">
+                <label>終了</label>
+                <div style="display:flex; gap:4px;"><select name="eh"></select>:<select name="em"></select></div>
+            </div>
+        </div>
+
+        <div style="display:flex; gap:10px; margin-top:25px; justify-content: flex-end;">
+            <button type="button" id="deleteBtn" style="color:var(--danger); background:none; border:none; cursor:pointer;">削除</button>
+            <button type="button" id="closeBtn" class="btn" style="background:#eee; color:#333;">閉じる</button>
+            <button type="submit" class="btn" style="background:var(--s-primary); color:white;">保存</button>
+        </div>
+    </form>
+</div>
+
+<script>
+    /* --- 基本機能 & モード切替 --- */
+    function toggleDarkMode() {
+        const body = document.body;
+        const btn = document.getElementById('modeBtn');
+        body.classList.toggle('dark-mode');
+        const isDark = body.classList.contains('dark-mode');
+        btn.innerText = isDark ? '☀' : '🌙';
+        localStorage.setItem('theme', isDark ? 'dark' : 'light');
+    }
+
+    /* --- スケジュール機能 (oneday_ver7由来) --- */
+    const PIXELS_PER_HOUR = 64, STEP = 5;
+    const COLORS = [
+        {n:"ブルー",c:"#818cf8"}, {n:"グリーン",c:"#34d399"}, {n:"ローズ",c:"#fb7185"}, 
+        {n:"アンバー",c:"#fbbf24"}, {n:"スカイ",c:"#38bdf8"}, {n:"グレー",c:"#94a3b8"}
+    ];
+    
+    let state = {
+        plan: JSON.parse(localStorage.getItem("events_plan") || "[]"),
+        actual: JSON.parse(localStorage.getItem("events_actual") || "[]")
+    };
+    let history_log = [], editingId = null, editingType = null;
+
+    const genOpts = (max, step=1) => {
+        let res = '';
+        for(let i=0; i<max; i+=step) res += `<option value="${i}">${String(i).padStart(2,'0')}</option>`;
+        return res;
+    };
+
+    const vsH = document.getElementById("vsH"), vsM = document.getElementById("vsM");
+    const veH = document.getElementById("veH"), veM = document.getElementById("veM");
+    const form = document.getElementById("eventForm");
+
+    const initSchedule = () => {
+        vsH.innerHTML = veH.innerHTML = genOpts(25);
+        vsM.innerHTML = veM.innerHTML = genOpts(60, 5);
+        form.sh.innerHTML = form.eh.innerHTML = genOpts(24);
+        form.sm.innerHTML = form.em.innerHTML = genOpts(60, 5);
+        document.getElementById("colorOpt").innerHTML = COLORS.map(c => `<option value="${c.c}">${c.n}</option>`).join('');
+        vsH.value = 8; vsM.value = 0; veH.value = 22; veM.value = 0;
+    };
+
+    const format = m => `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
+    const saveAll = () => { 
+        localStorage.setItem("events_plan", JSON.stringify(state.plan));
+        localStorage.setItem("events_actual", JSON.stringify(state.actual));
+        renderSchedule(); 
+    };
+    const pushHistory = () => { history_log.push(JSON.stringify(state)); document.getElementById("undoBtn").disabled = false; };
+
+    function renderSchedule() {
+        const startLimit = (parseInt(vsH.value) * 60) + parseInt(vsM.value);
+        const endLimit = (parseInt(veH.value) * 60) + parseInt(veM.value);
+        const viewDuration = endLimit - startLimit;
+        if(viewDuration <= 0) return;
+
+        let axisHtml = '';
+        for(let m = Math.ceil(startLimit / 60) * 60; m <= endLimit; m += 60) {
+            const top = ((m - startLimit) / 60) * PIXELS_PER_HOUR;
+            axisHtml += `<div class="time-cell" style="top:${top}px">${Math.floor(m/60)}:00</div>`;
+        }
+        document.getElementById("timeAxis").innerHTML = axisHtml;
+        renderGrid('plan', startLimit, endLimit, viewDuration);
+        renderGrid('actual', startLimit, endLimit, viewDuration);
+    }
+
+    function renderGrid(type, startLimit, endLimit, viewDuration) {
+        const grid = document.getElementById(`grid-${type}`);
+        grid.style.height = `${(viewDuration / 60) * PIXELS_PER_HOUR}px`;
+        let gridHtml = '';
+        for(let m = Math.ceil(startLimit / 60) * 60; m <= endLimit; m += 60) {
+            const top = ((m - startLimit) / 60) * PIXELS_PER_HOUR;
+            gridHtml += `<div class="slot-line" style="top:${top}px"></div>`;
+        }
+        grid.innerHTML = gridHtml;
+        state[type].forEach(ev => {
+            if (ev.endMin <= startLimit || ev.startMin >= endLimit) return;
+            const top = ((ev.startMin - startLimit) / 60) * PIXELS_PER_HOUR;
+            const height = ((ev.endMin - ev.startMin) / 60) * PIXELS_PER_HOUR;
+            const el = document.createElement("div");
+            el.className = "event";
+            el.style.cssText = `background:${ev.color}; top:${top}px; height:${Math.max(30, height)}px`;
+            el.innerHTML = `<button class="edit-btn no-print">✎</button><b>${ev.title||'無題'}</b><div style="font-size:9px; opacity:0.9">${format(ev.startMin)} - ${format(ev.endMin)}</div><div class="resize-handle resize-top no-print"></div><div class="resize-handle resize-bottom no-print"></div>`;
+            el.querySelector(".edit-btn").onclick = (e) => { e.stopPropagation(); openModal(ev, type); };
+            el.onclick = (e) => { if(!e.target.classList.contains('resize-handle')) openModal(ev, type); };
+            enableDrag(el, ev, type);
+            grid.appendChild(el);
+        });
+    }
+
+    function enableDrag(el, ev, type) {
+        const handleAction = (e, actionType) => {
+            if(e.target.classList.contains('edit-btn')) return;
+            e.preventDefault(); e.stopPropagation();
+            const startY = e.clientY;
+            const origS = ev.startMin, dur = ev.endMin - ev.startMin;
+            const move = (me) => {
+                const dy = me.clientY - startY;
+                const dm = Math.round(dy / (PIXELS_PER_HOUR/60) / STEP) * STEP;
+                if(actionType === 'move') { ev.startMin = Math.max(0, Math.min(1440-dur, origS + dm)); ev.endMin = ev.startMin + dur; }
+                else if(actionType === 'top') ev.startMin = Math.max(0, Math.min(ev.endMin-STEP, origS + dm));
+                else if(actionType === 'bottom') ev.endMin = Math.max(ev.startMin+STEP, Math.min(1440, origS + dur + dm));
+                renderSchedule();
+            };
+            const up = () => { pushHistory(); saveAll(); document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
+            document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
+        };
+        el.onmousedown = (e) => handleAction(e, 'move');
+        el.querySelector(".resize-top").onmousedown = (e) => handleAction(e, 'top');
+        el.querySelector(".resize-bottom").onmousedown = (e) => handleAction(e, 'bottom');
+    }
+
+    const openNewModal = (type) => {
+        const s = (parseInt(vsH.value) * 60) + parseInt(vsM.value);
+        openModal({startMin: s, endMin: s + 60, color: type === 'plan' ? '#818cf8' : '#34d399'}, type);
+    };
+
+    const openModal = (ev, type) => {
+        editingId = ev.id || null;
+        editingType = type;
+        document.getElementById("modalTitle").innerText = (type === 'plan' ? '予定' : '実際') + 'の編集';
+        form.type.value = type;
+        form.title.value = ev.title || "";
+        form.place.value = ev.place || "";
+        form.color.value = ev.color;
+        form.sh.value = Math.floor(ev.startMin / 60);
+        form.sm.value = Math.floor((ev.startMin % 60) / STEP) * STEP;
+        form.eh.value = Math.floor(ev.endMin / 60);
+        form.em.value = Math.floor((ev.endMin % 60) / STEP) * STEP;
+        document.getElementById("deleteBtn").style.visibility = editingId ? "visible" : "hidden";
+        document.getElementById("modal").style.display = "flex";
+    };
+
+    form.onsubmit = (e) => {
+        e.preventDefault();
+        pushHistory();
+        const d = Object.fromEntries(new FormData(form));
+        const sMin = (+d.sh * 60) + (+d.sm), eMin = (+d.eh * 60) + (+d.em);
+        if(eMin <= sMin) return alert("終了時間は開始より後にしてください");
+        const newItem = { title: d.title, place: d.place, color: d.color, startMin: sMin, endMin: eMin, id: editingId || Date.now() };
+        state[d.type] = editingId ? state[d.type].map(s => s.id === editingId ? newItem : s) : [...state[d.type], newItem];
+        document.getElementById("modal").style.display = "none"; saveAll();
+    };
+
+    /* --- プログレス・評価機能 (schedule_ver8由来) --- */
+    function calcDivergence(el) {
+        const row = el.closest('tr');
+        const plan = parseFloat(row.querySelector('.plan-min').value) || 0;
+        const act = parseFloat(row.querySelector('.act-min').value) || 0;
+        const display = row.querySelector('.divergence-val');
+        if (plan > 0) {
+            const result = Math.pow((act - plan), 2) / plan;
+            display.innerText = result.toFixed(2);
+        } else {
+            display.innerText = "0.00";
+        }
+    }
+
+    function addRow() {
+        const table = document.querySelector('#taskTable tbody');
+        const newRow = table.insertRow();
+        newRow.innerHTML = `
+            <td data-label="TASK"><input type="text"></td>
+            <td data-label="PLAN(min)"><input type="number" class="plan-min" oninput="calcDivergence(this)"></td>
+            <td data-label="ACT(min)"><input type="number" class="act-min" oninput="calcDivergence(this)"></td>
+            <td data-label="DIFF" class="divergence-val" style="text-align: center;">0.00</td>
+            <td data-label="MEMO"><input type="text"></td>
+            <td class="no-print mobile-remove-cell" style="text-align: center;">
+                <button class="btn-remove" onclick="removeRow(this)">×</button>
+            </td>
+        `;
+    }
+
+    function removeRow(btn) { btn.closest('tr').remove(); }
+
+    function addTodo() {
+        const list = document.getElementById('todoList');
+        const div = document.createElement('div');
+        div.className = "todo-item";
+        div.style = "display: flex; gap:10px; margin-bottom: 10px; align-items: center;";
+        div.innerHTML = `
+            <input type="checkbox">
+            <input type="text" placeholder="今日のToDo...">
+            <button class="btn-remove no-print" onclick="removeElement(this)">×</button>
+        `;
+        list.appendChild(div);
+    }
+
+    function removeElement(btn) { btn.parentElement.remove(); }
+
+    /* --- 初期化処理 --- */
+    window.onload = () => {
+        // テーマ復元
+        const savedTheme = localStorage.getItem('theme');
+        if (savedTheme === 'dark') {
+            document.body.classList.add('dark-mode');
+            document.getElementById('modeBtn').innerText = '☀';
+        }
+        
+        // スケジュール初期化
+        initSchedule();
+        renderSchedule();
+
+        // イベント登録
+        [vsH, vsM, veH, veM].forEach(el => el.onchange = renderSchedule);
+        document.getElementById("closeBtn").onclick = () => document.getElementById("modal").style.display = "none";
+        document.getElementById("deleteBtn").onclick = () => { if(confirm("削除しますか？")) { pushHistory(); state[editingType] = state[editingType].filter(s => s.id !== editingId); document.getElementById("modal").style.display="none"; saveAll(); } };
+        document.getElementById("undoBtn").onclick = () => { if(history_log.length) { state = JSON.parse(history_log.pop()); saveAll(); } };
+        document.getElementById("clearAll").onclick = () => { if(confirm("すべての記録を消去しますか？")) { pushHistory(); state.plan = []; state.actual = []; saveAll(); } };
+    };
+    /* --- HTMLとして保存する機能 --- */
+function downloadHTML() {
+    // 現在の入力値を一時的にHTMLの属性（value）に反映させる
+    // これをしないと、ダウンロードしたHTMLが空欄になってしまいます
+    document.querySelectorAll('input[type="text"], input[type="number"], input[type="date"]').forEach(el => {
+        el.setAttribute('value', el.value);
+    });
+    document.querySelectorAll('textarea').forEach(el => {
+        el.textContent = el.value;
+    });
+    document.querySelectorAll('input[type="checkbox"]').forEach(el => {
+        if (el.checked) {
+            el.setAttribute('checked', 'checked');
+        } else {
+            el.removeAttribute('checked');
+        }
+    });
+
+    // スケジュールデータ（state）をスクリプト内に埋め込む処理
+    // 次回開いた時にスケジュールが再現されるようにします
+    const scriptToInject = `
+        <script>
+            window.addEventListener('load', () => {
+                localStorage.setItem("events_plan", '${JSON.stringify(state.plan)}');
+                localStorage.setItem("events_actual", '${JSON.stringify(state.actual)}');
+                location.reload(); 
+            });
+        <\/script>
+    `;
+
+    const fullHtml = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+    const blob = new Blob([fullHtml], { type: 'text/html' });
+    const a = document.createElement('a');
+    const date = document.getElementById('targetDate').value || 'daily-review';
+    
+    a.href = URL.createObjectURL(blob);
+    a.download = `${date}_backup.html`;
+    a.click();
+}
+</script>
+
+</body>
+</html>
